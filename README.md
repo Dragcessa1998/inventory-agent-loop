@@ -1,19 +1,36 @@
-# Carla's Inventory Agent
+![Carla’s Inventory Agent](docs/portfolio/cover.png)
 
-A CSV-backed FastAPI and a hand-written Observe → Think → Act → Update agent loop. No agent framework is used. The LLM receives four typed tools, every mutation goes through the API, full session history stays in memory, and every user/agent/tool event is appended to `conversation_log.csv`.
+**Español** · [English](README.en.md)
 
-```bash
-uv sync
-cp .env.example .env       # add GROQ_API_KEY locally; never commit it
+![Python · FastAPI · Groq · CSV](docs/portfolio/stack.svg)
 
-# Terminal 1
-uv run uvicorn api.app:app --reload
+## Una petición, dos operaciones de inventario
 
-# Terminal 2
-uv run python agent.py
+> Añade 4 kg de té y dime qué productos tienen menos de 10 unidades de stock.
 
-# Verification
+El [agente](agent.py) envía la petición a Groq, ejecuta una herramienta y devuelve el resultado al modelo antes de elegir la siguiente acción. La [API](api/app.py) gestiona las cuatro operaciones sobre el CSV.
+
+| Operación | Ruta |
+|---|---|
+| Consultar | `GET /inventory` |
+| Registrar | `POST /inventory` |
+| Ajustar | `PATCH /inventory/{product_id}` |
+| Ver alertas | `GET /inventory/alerts?threshold=10` |
+
+## Prueba reproducible sin clave
+
+Con Python 3.10+ y uv, inicia la API. Para conservar los datos, copia [products.csv](products.csv) y apunta la variable `PRODUCTS_FILE` a esa copia antes de iniciar el servidor.
+
+~~~bash
+uv sync --locked
 uv run pytest -q
-```
+uv run uvicorn api.app:app --reload
+~~~
 
-Example multi-step request: `Add 4 kg of tea and then tell me which products are below 10.` The agent first registers the product, injects the API result into its history, calls the alerts tool, and only then answers Carla.
+En [Swagger UI](http://127.0.0.1:8000/docs), ejecuta POST con `{"name":"Tea","quantity":4,"unit":"kg"}` y consulta las alertas con umbral 10. En la prueba local con los datos iniciales aparecieron **Arabica coffee (8 kg)** y **Tea (4 kg)**. Cada producto se compara en su propia unidad.
+
+## Conversación con Groq
+
+En otra terminal, copia [.env.example](.env.example) a `.env`, define `GROQ_API_KEY` y ejecuta `uv run python agent.py`. El historial de sesión vive en memoria. `conversation_log.csv` registra actor, mensaje, herramienta y hora. Mantén claves y registros fuera de Git.
+
+La [prueba del agente](tests/test_agent.py) simula Groq y comprueba la secuencia de llamadas y el registro. Las [pruebas de API](tests/test_api.py) cubren el inventario por separado.
